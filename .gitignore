@@ -3,3 +3,6 @@ cv-project-pathA-20day-audit-1.md
 guide.md
 .vscode/*
 .venv/*
+data
+checkpoints
+wandb
