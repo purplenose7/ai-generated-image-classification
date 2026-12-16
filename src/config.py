@@ -1,25 +1,42 @@
-import numpy as np
-import torch
 from pathlib import Path
 
 SEED = 77
 CLASS_NAMES = ['real','gan','diffusion']
 CLASS_TO_IDX = {'real':0,'gan':1,'diffusion':2}
-PROJECT_DIR = Path.cwd().resolve()
-MANIFEST_DIR = PROJECT_DIR/'data'/'manifests'
+PROJECT_DIR = Path( __ file __ ).resolve().parents[1]
+MANIFEST_DIR = PROJECT_DIR/'manifests'
 RESULTS_DIR = PROJECT_DIR/'results'
 FIGURE_DIR = RESULTS_DIR/'figures'
 
 def set_global_seed(seed):
-    random.seed(SEED)
-    torch.random.seed(SEED)
-    np.random.set_global_seed(SEED)
+    import torch
+    import numpy as np
+    import random
+    random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available(): 
+        torch.cuda.manual_seed_all(seed)
+    np.random.seed(seed)
 
 
 MODEL_INPUT_SIZE= 128
 BATCH_SIZE = 64
-BIGGAN_PATH = "/kaggle/input/datasets/vtphatt2/genimage-biggan/BigGAN/imagenet_ai_0419_biggan"
-DIFFUSION_PATH = "/kaggle/input/datasets/vtphatt2/genimage-stable-diffusion-v1-4/GenImage/stable_diffusion_v_1_4"
-GLIDE_PATH = "/kaggle/input/datasets/vtphatt2/genimage-glide/glide/imagenet_glide"
-ADM_PATH = "/kaggle/input/datasets/vtphatt2/genimage-adm/GenImage/ADM/imagenet_ai_0508_adm"
-SPLIT_NAMES = ["train","validation","test","ood"]
+SOURCE_ROOTS = {'gan':Path("/kaggle/input/datasets/vtphatt2/genimage-biggan/BigGAN/imagenet_ai_0419_biggan"),
+                'sd':Path("/kaggle/input/datasets/vtphatt2/genimage-stable-diffusion-v1-4/GenImage/stable_diffusion_v_1_4"),
+                'glide':Path("/kaggle/input/datasets/vtphatt2/genimage-glide/glide/imagenet_glide"),
+                'adm':Path("/kaggle/input/datasets/vtphatt2/genimage-adm/GenImage/ADM/imagenet_ai_0508_adm")}
+COUNTS = {'real':5000, 'gan':5000, 'sd':250, 'adm':2500, 'ood_fake':1500, 'ood_real':1500}
+VAL_RATIO=0.15
+TEST_RATIO=0.15
+ON_KAGGLE = Path('/kaggle').exists()
+DATA_V2_DIR = Path('/kaggle/working/data_v2') if ON_KAGGLE else Path(PROJECT_DIR/data/v2)
+IMAGE_EXTS = (".jpg", ".jpeg", ".png")
+
+JPEG_ALIGN = 16
+PNG_COMPRESS_LEVEL = 6
+ID_SPEC = [('sd', 'nature', 'real', 'nature', 5000),
+           ('gan', 'ai', 'gan','biggan', 5000),
+           ('sd', 'ai', 'diffusion', 'sd14', 2500),
+           ('adm', 'ai','diffusion', 'adm', 2500)]
+OOD_SPEC =[('glide', 'ai', 'diffusion', 'glide', 1500),
+           ('glide', 'nature', 'real','biggan', 5000)]
