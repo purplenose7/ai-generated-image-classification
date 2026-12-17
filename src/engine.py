@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
-from src.metrics import *
-from config.settings import *
+from src.metrics import per_class_f1, confusion
+from src.config import CLASS_NAMES
 
 class ForensicsTrainer:
     def __init__(self,model,optimizer,scheduler,loss_fn, device, ckpt_path, wandb_run):
@@ -63,11 +63,12 @@ class ForensicsTrainer:
         for epoch in range(1,max_epochs+1):
             train_loss = self.train_one_epoch(train_loader)
             val_metrics = self.evaluate(val_loader)
-            self.wandb_run.log({'epoch': epoch,
-                                'train_loss': train_loss,
-                                'val_loss': val_metrics['loss'],
-                                'val_accuracy': val_metrics['accuracy'],
-                                **{f"f1_{k}": v for k, v in dict(val_metrics['per class f1']).items()}})
+            if self.wandb_run:
+                self.wandb_run.log({'epoch': epoch,
+                                    'train_loss': train_loss,
+                                    'val_loss': val_metrics['loss'],
+                                    'val_accuracy': val_metrics['accuracy'],
+                                    **{f"f1_{k}": v for k, v in val_metrics['per class f1'].items()}})
             
             self.scheduler.step()
             if val_metrics['loss']<self.best_val_loss:
@@ -79,7 +80,7 @@ class ForensicsTrainer:
             else:
                 self.epochs_without_improvement+=1
 
-            print(f"epoch number: {epoch}\tTrain Loss: {train_loss}\tValidation Loss: {val_metrics['loss']}\tValidation Accuracy: {val_metrics['accuracy']}\tLearning Rate: {self.optimizer.param_groups[0]['lr']:.4f}")
+            print(f"epoch number: {epoch}\tTrain Loss: {train_loss}\tValidation Loss: {val_metrics['loss']}\tValidation Accuracy: {val_metrics['accuracy']}\tLearning Rate: {self.optimizer.param_groups[0]['lr']:.2e}")
             if self.epochs_without_improvement>=patience:
                 print(f"Epochs without improvement({self.epochs_without_improvement}) greater than patience({patience}). Stopping early.")
                 break

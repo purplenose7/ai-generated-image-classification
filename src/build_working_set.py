@@ -1,9 +1,14 @@
+
 import numpy as np
 import pandas as pd
 import os 
-from config.settings import CLASS_TO_IDX, MODEL_INPUT_SIZE, SEED
-from src.preprocess.common import list_source_images
+from src.preprocess.common import list_source_images, make_neutral_ids, write_manifest
 from PIL import Image, UnidentifiedImageError
+import argparse
+from pathlib import Path
+from sklearn.model_selection import train_test_split
+from src.config import SEED, MODEL_INPUT_SIZE, VAL_RATIO, TEST_RATIO, ID_SPEC, OOD_SPEC, SELECTION_CSV
+
 
 set_global_seed(SEED)
 
@@ -61,3 +66,53 @@ def build_selection(spec, ood_spec, seed, out_dir):
       is_disjoint = set(ood_df['orig_basename']).isdisjoint(df['orig_basename'])
       assert is_disjoint, "Overlapping basenames found!"
       ood_df.to_csv(out_dir/'ood_manifest.csv', index=False)
+
+OUT_COLS = ['img_id', 'filepath', 'orig_basename', 'min_side', 'class_name', 'class_idx', 'generator', 'split', 'is_ood']
+
+def add_min_side(df):
+    df = df.copy()
+    df['orig_basename'] = df.filepath.map(lambda p: Path(p).name)
+    df['min_side'] = [min(Image.open(p).size) for p in df.filepath]      # reads the header only
+    return df
+
+def drop_small(df):
+    small = df.min_side < MODEL_INPUT_SIZE
+    print('dropped (smaller than the crop):', df[small].groupby(['generator', 'is_ood']).size().to_dict())
+    return df[~small]
+
+def trim_to_spec(df):
+    """If you sampled a few extra to survive drop_small, cut every (generator, is_ood) group back to its target."""
+    want = {(g, False): n for *_, g, n in ID_SPEC} | {(g, True): n for *_, g, n in OOD_SPEC}
+    parts = [d.sample(min(len(d), want[k]), random_state=SEED) for k, d in df.groupby(['generator', 'is_ood'])]
+    return pd.concat(parts, ignore_index=True)
+
+def assign_splits(df):
+    """Stratify on generator, so every split has the same mix of nature/biggan/sd14/adm. OOD rows get split='ood'."""
+    id_df = df[~df.is_ood]
+    train_val, test = train_test_split(id_df, test_size=TEST_RATIO, stratify=id_df.generator, random_state=SEED)
+    train, val = train_test_split(train_val, test_size=VAL_RATIO / (1 - TEST_RATIO),
+                                  stratify=train_val.generator, random_state=SEED)
+    df['split'] = 'ood'
+    for name, part in [('train', train), ('val', val), ('test', test)]:
+        df.loc[part.index, 'split'] = name
+    return df
+
+def check_selection(df):
+    assert df.filepath.is_unique, 'the same file was selected twice'
+    assert df.groupby('orig_basename').split.nunique().max() == 1, 'same basename sits in two splits'
+    print(pd.crosstab(df.generator, df.split))
+
+def finish_selection(raw):
+    df = trim_to_spec(drop_small(add_min_side(raw))).reset_index(drop=True)
+    df = assign_splits(df)
+    df['img_id'] = make_neutral_ids(len(df))           # random order -> the number says nothing about class
+    check_selection(df)
+    return df[OUT_COLS + [c for c in df.columns if c not in OUT_COLS]]
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--raw', required=True)
+    ap.add_argument('--overwrite', action='store_true')
+    a = ap.parse_args()
+    write_manifest(finish_selection(pd.read_csv(a.raw)), SELECTION_CSV, OUT_COLS, a.overwrite)
+    print('wrote', SELECTION_CSV)

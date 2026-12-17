@@ -2,20 +2,20 @@ import pandas as pd
 import numpy as np
 from PIL import Image
 import matplotlib.pyplot as plt
-from MODEL_INPUT_SIZE, CLASS_NAMES, SEED
+from src.config import CLASS_NAMES, SEED, DATA_V2_DIR
 
 def compute_avg_spectrum(manifest_csv,class_name,n):
     df = pd.read_csv(manifest_csv)
-    df = df[df.class_name == class_name].reset_index(drop=True)
+    df = df[(df.class_name == class_name) & (df.split == 'train') & df.kept].reset_index(drop=True)
 
     if df.shape[0]<n:
-        print(f"Warning: Number of paths({len(paths)}) less than n={n}")
+        print(f"Warning: only {df.shape[0]} images, less than n={n}")
         return None
 
     sampled_df = df.sample(n=n,random_state=SEED)
     samples = []
-    for row in sampled_df.iterrows():
-        img = Image.open(row.filepath).convert('L').resize((MODEL_INPUT_SIZE,MODEL_INPUT_SIZE)) #colour adds unnecessary complexity without much insight
+    for _, row in sampled_df.iterrows():
+        img = Image.open(DATA_V2_DIR / row.out_rel_path).convert('L') #colour adds unnecessary complexity without much insight
         fft_img = np.fft.fft2(np.array(img,dtype=np.float32))
         fft_shifted_img = np.fft.fftshift(fft_img)
         result = np.log1p(np.abs(fft_shifted_img))
@@ -42,13 +42,14 @@ def plot_class_spectra(spectra_by_class, out_path):
 
 def show_samples(manifest_csv, n_per_class, out_path):
     df = pd.read_csv(manifest_csv)
+    df = df[(df.split == 'train') & df.kept]
     fig, axes = plt.subplots(len(CLASS_NAMES), n_per_class,
                              figsize=(3*n_per_class, 3*len(CLASS_NAMES)))
 
     for row_idx, class_name in enumerate(CLASS_NAMES):
         class_df = df[df['class_name'] == class_name].sample(n=n_per_class, random_state=SEED)
         for col_idx, (_, data_row) in enumerate(class_df.iterrows()):
-            img = Image.open(data_row['filepath']).convert('RGB')
+            img = Image.open(DATA_V2_DIR / data_row['out_rel_path']).convert('RGB')
             axes[row_idx][col_idx].imshow(img)
             axes[row_idx][col_idx].axis('off')
             if col_idx == 0:
