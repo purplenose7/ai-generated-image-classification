@@ -1,90 +1,63 @@
 import numpy as np
 import pandas as pd
 import os 
-from config.settings import *
+from config.settings import CLASS_TO_IDX, MODEL_INPUT_SIZE, SEED
+from src.preprocess.common import list_source_images
+from PIL import Image, UnidentifiedImageError
 
 set_global_seed(SEED)
 
-def list_source_images(subset_root, split, label_folder):
-    """Returns a sorted list of paths of all source images
+def _is_ok(p):
+    try:
+        with Image.open(p) as img:
+            w, h = img.size
+        return min(w, h) >= MODEL_INPUT_SIZE
+    except (UnidentifiedImageError, OSError, ValueError):
+        return False    
 
-    Args:
-        subset_root (Path): _description_
-        split (Path): _description_
-        label_folder (Path): _description_
+def sample_eligible(items, n, rng):
+    rng = np.random.default_rng(seed)
+    perm = rng.permutation(len(items), replace=False)
+    out = []
+    for i in perm:
+        if len(out)>=n:
+            break
+        if _is_ok(items[i]):
+             out.append(items[i])
+    if len(out)<n:
+        raise ValueError(f"{len(out)} valid items is less than n={n}")
+    return out
 
-    Returns:
-        list
-    """
-    path = subset_root/split/label_folder
-    
-    li = []
-    for filename in os.listdir(path):
-        if filename.lower().endswith(".jpg") or filename.lower().endswith(".png") or filename.lower().endswith(".jpeg"):
-            li.append(path/filename)
-    return sorted(li)
 
-def sample_paths(paths,n,seed):
-    """Returns list of randomly selected n paths
-
-    Args:
-        paths (list(Path)): List of all paths
-        n (int): Number of paths required
-        seed (int): Random seed
-
-    Returns:
-        list(str)
-    """
-    
-    generator = np.random.default_rng(seed)
-    if len(paths)<n:
-        print(f"Warning: Number of paths({len(paths)}) less than n={n}")
-        return paths
-    return [str(p) for p in generator.choice(paths, n)]
-
-def build_working_set(class_spec, out_csv, seed):
-    rows = []
-    for source in class_spec:
-        paths = []
-        for split in ['train','val']:
-            paths.extend(list_source_images(source['root'], split, source['label_folder']))
-        sampled = sample_paths(paths, source['n'], seed)
+def build_selection(spec, ood_spec, seed, out_dir):
+      rows = []
+      for source_index, src in enumerate(spec):
+        rng = np.random.default_rng([seed, source_index])
+        root = Path(src[1])
+        sampled = sample_eligible(list_source_images(src[0], src[1]), src[4], rng)
         for path in sampled:
-            rows.append({'filepath': path,
-                         'class_name': source['class_name'],
-                         'class_idx': CLASS_TO_IDX[source['class_name']],
-                         'generator': source['generator']})
-    df = pd.DataFrame(rows)
-    counts = df['class_name'].value_counts()
-    assert len(counts.unique()) == 1, f"Class imbalance detected: {counts.to_dict()}"
-    df.to_csv(out_csv, index=False)
-    return df
+          rel = Path(path).relative_to(root)
+          rows.append({"filepath": path,"source": src[0],"orig_split": rel.parts[0],"orig_rel_path": str(rel),
+                       "orig_basename": rel.name,"class_name": src[2],"class_idx": CLASS_TO_IDX[src[2]],"generator": src[3]})
+    
+      df = pd.DataFrame(rows)
+      assert len(df["class_name"].value_counts().unique()) == 1 and not df.duplicated(["source", "orig_rel_path"]).any()
+      assert df["orig_basename"].is_unique
+      df.to_csv(out_dir/'manifest.csv', index=False)
 
-def build_ood_set(glide_root, id_csv, n_ai, n_real, out_csv, seed):
-    id_df = pd.read_csv(id_csv)
-    id_paths = set(id_df['filepath'].tolist())
-
-    glide_paths = list_source_images(glide_root, 'train', 'ai')
-    sampled_glide = sample_paths(glide_paths, n_ai, seed)
-    glide_rows = [{'filepath': p,
-                   'class_name': 'diffusion',
-                   'class_idx': CLASS_TO_IDX['diffusion'],
-                   'generator': 'glide',
-                   'source_split': 'train',
-                   'is_ood': True} for p in sampled_glide]
-
-    nature_paths = []
-    nature_paths.extend(list_source_images(glide_root, 'train', 'nature'))
-    nature_paths.extend(list_source_images(glide_root, 'val', 'nature'))
-    nature_paths_filtered = [str(p) for p in nature_paths if str(p) not in id_paths]
-    sampled_nature = sample_paths(nature_paths_filtered, n_real, seed)
-    nature_rows = [{'filepath': p,
-                    'class_name': 'real',
-                    'class_idx': CLASS_TO_IDX['real'],
-                    'generator': 'nature',
-                    'source_split': 'train',
-                    'is_ood': True} for p in sampled_nature]
-
-    df = pd.concat([pd.DataFrame(glide_rows), pd.DataFrame(nature_rows)], ignore_index=True)
-    df.to_csv(out_csv, index=False)
-    return df
+      rows = []
+      for source_index, src in enumerate(spec):
+          rng = np.random.default_rng([seed, source_index])
+          root = Path(src[1])
+          sampled = sample_eligible(list_source_images(src[0], src[1]), src[4], rng)
+          for path in sampled:
+            rel = Path(path).relative_to(root)
+            rows.append({"filepath": path,"source": src[0],"orig_split": rel.parts[0],"orig_rel_path": str(rel),
+                         "orig_basename": rel.name,"class_name": src[2],"class_idx": CLASS_TO_IDX[src[2]],"generator": src[3]})
+      
+      ood_df = pd.DataFrame(rows)
+      assert len(ood_df["class_name"].value_counts().unique()) == 1 and not ood_df.duplicated(["source", "orig_rel_path"]).any()
+      assert ood_df["orig_basename"].is_unique
+      is_disjoint = set(ood_df['orig_basename']).isdisjoint(df['orig_basename'])
+      assert is_disjoint, "Overlapping basenames found!"
+      ood_df.to_csv(out_dir/'ood_manifest.csv', index=False)
