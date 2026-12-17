@@ -16,6 +16,7 @@ def list_source_images(source, real):
         src_path = SOURCE_ROOTS[source]/split/real
         if not(src_path.is_dir()):
             print(f"WARNING: {src_path} does not exist. Skipping.")
+            continue
         img_paths.extend(list_images(src_path))
     return sorted(img_paths)
 
@@ -76,9 +77,9 @@ def jpeg_roundtrip(im, quality, subsampling):
 
 def load_jpeg_pool(audit_csv=AUDIT_RAW_CSV):
     """List of (quality, subsampling) pairs measured on real photos in the audit."""
-    a = pd.read_csv(audit_csv).dropna(subset=['jpeg_quality_est'])
-    a = a[a.subsampling.isin(SUB_CODE)]
-    return list(zip(a.jpeg_quality_est.astype(int), a.subsampling.map(SUB_CODE)))
+    a = pd.read_csv(audit_csv)
+    a = a[(a.role == 'real') & a.jpeg_quality_est.notna() & a.subsampling.isin(SUB_CODE)]   # real photos only
+    return list(zip(a.jpeg_quality_est.astype(int).tolist(), a.subsampling.map(SUB_CODE).tolist()))   # plain ints: cheap to send to workers
 
 def draw_jpeg_params(img_id, pool):
     """Same img_id -> same (quality, subsampling), on every run."""

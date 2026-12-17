@@ -5,5 +5,5 @@ data/*
 results/checkpoints
 wandb/
 *.pt
-*. pyc.
+*.pyc
 __pycache__/

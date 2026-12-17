@@ -9,19 +9,13 @@ import pandas as pd
 from PIL import Image, JpegImagePlugin
 
 from src.config import RESULTS_DIR, FIGURE_DIR, SEED, SOURCE_ROOTS
-from src.preprocess.common import (
-    list_source_images,
-)
-import hashlib
+from src.preprocess.common import list_source_images, sample_without_replacement, seed_from_string
 
 AUDIT_DIR = RESULTS_DIR/'audit'
 AUDIT_N = 200
 AUDIT_SOURCES = ("gan", "sd", "adm", "glide")
 ROLES = ("fake", "real")
-
-def seed_from_string(text, base_seed):
-    digest = hashlib.sha256(f"{base_seed}:{text}".encode("utf-8")).digest()
-    return int.from_bytes(digest[:8], "big")%(2 ** 32)
+ROLE_FOLDER = {"fake": "ai", "real": "nature"}     # the dataset's folder names
 
 # ---- IJG (libjpeg) quality <-> quantization table -------------------------
 # JPEG spec Annex K luminance table (the table libjpeg scales by quality).
@@ -109,13 +103,6 @@ def estimate_jpeg_quality(qtable):
     return _closest_quality(table)[0]
 
 
-def sample_without_replacement(items, n, seed):
-    if len(items)<n:
-        raise ValueError(f"Number of items={len(items)} less than n={n}.")
-    idxs = np.random.default_rng(seed).choice(len(items),n,replace=False)
-    return [items[i] for i in sorted(idxs)]
-
-
 def audit_one_image(path, source_key, role):
     """Open one file WITHOUT converting and return a flat dict of its properties."""
     path = Path(path)
@@ -198,7 +185,7 @@ def run_audit(n_per_group: int = AUDIT_N, seed: int = SEED) -> pd.DataFrame:
         for role in ROLES:
             group = f"{source_key}_{role}"
             try:
-                items = list_source_images(source_key, role)
+                items = list_source_images(source_key, ROLE_FOLDER[role])
             except FileNotFoundError as e:
                 print(f"[skip] {group}: folder not found ({e})")
                 continue
@@ -400,7 +387,7 @@ def main(argv=None):
 
     df = run_audit(args.n, args.seed)
     if df.empty:
-        print("No images audited. Check SOURCE_ROOTS in src/settings.py.")
+        print("No images audited. Check SOURCE_ROOTS in src/config.py.")
         return
     summary = summarize_audit(df)
     plot_audit(df)

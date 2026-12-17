@@ -1,7 +1,7 @@
 """Session 4: selection_v2.csv -> 128x128 PNGs + manifest_v2.csv.
 process_one() gets a path and an id only -- never the class or the generator.
-Usage: python -m src.preprocess.preprocess_v2 --limit 20      (dry run, writes to <out>/_dry)
-       python -m src.preprocess.preprocess_v2 --workers 2     (full run)"""
+Usage: python -m src.preprocess.preprocess --limit 20      (dry run, writes to <out>/_dry)
+       python -m src.preprocess.preprocess --workers 2     (full run)"""
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
@@ -17,7 +17,7 @@ def process_one(src, dst, img_id, pool):
     im, fmt = load_rgb(src)
     w, h = im.size
     q = sub = None
-    if fmt != 'JPEG':                                  # PNG sources get the one JPEG pass the photos already had
+    if fmt not in ('JPEG', 'MPO'):                     # MPO = a JPEG container; PNG sources get the one JPEG pass the photos already had
         q, sub = draw_jpeg_params(img_id, pool)
         im = jpeg_roundtrip(im, q, sub)
     box = crop_box(w, h)
