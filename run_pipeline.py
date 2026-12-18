@@ -1,18 +1,13 @@
-"""Run the whole project in one go:   python run_pipeline.py [--from audit|select|preprocess|checks|eda|train] [--force] [--skip-train]
-
-Every step is skipped when its output already exists (so a fresh Kaggle session only redoes what git does not carry:
-the 128px PNGs and the checkpoints). Console output of each step is also saved to results/logs/<step>.txt."""
 import argparse, subprocess, sys
 import pandas as pd
 from src.config import DATA_V2_DIR, SELECTION_CSV, MANIFEST_CSV, AUDIT_RAW_CSV, METRICS_DIR, RESULTS_DIR
 
 LOGS = RESULTS_DIR / 'logs'
-TRAIN = ['--no-wandb']                                  # wandb off: Kaggle cannot answer its login prompt
+TRAIN = ['--no-wandb']
 RUNS = {'fe_v2': ['--mode', 'feature_extraction', '--head-lr', '1e-3'],
         'ft_v2': ['--mode', 'finetune', '--head-lr', '1e-3', '--backbone-lr', '1e-4']}
 
 def run(step, *args):
-    """Run `python -m <module> args`, show the output live, keep a copy in results/logs, stop on failure."""
     LOGS.mkdir(parents=True, exist_ok=True)
     cmd = [sys.executable, *args]
     print(f'\n=== {step}: {" ".join(cmd[1:])}', flush=True)
@@ -29,7 +24,7 @@ def n_pngs():
 def preprocess():
     old = pd.read_csv(MANIFEST_CSV, dtype={'img_id': str}) if MANIFEST_CSV.exists() else None
     run('preprocess', '-m', 'src.preprocess.preprocess', '--workers', '2', '--overwrite')
-    if old is not None:                                 # regenerated files should match what was committed
+    if old is not None:
         new = pd.read_csv(MANIFEST_CSV, dtype={'img_id': str}).set_index('img_id').out_sha256
         print(f'regenerated PNGs identical to the committed manifest: {(old.set_index("img_id").out_sha256 == new).mean():.1%}'
               ' (a lower value can just mean a different Pillow/zlib version)')
@@ -50,8 +45,8 @@ def main():
     if 'preprocess' in todo and (a.force or n_pngs() < len(pd.read_csv(SELECTION_CSV))):
         preprocess()
     if 'checks' in todo:
-        run('checks', '-m', 'src.checks')               # read this before trusting any training result
-    if 'eda' in todo:                                   # cheap, and the committed figures are from v1 (224px)
+        run('checks', '-m', 'src.checks')
+    if 'eda' in todo:
         run('eda', '-m', 'src.eda_fft')
     if 'train' in todo and not a.skip_train:
         for name, args in RUNS.items():

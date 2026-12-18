@@ -53,41 +53,36 @@ def write_manifest(df, path, required_cols, overwrite=False):
     df.to_csv(path, index=False)
 
 def read_manifest(path, required_cols):
-    df = pd.read_csv(path, dtype={'img_id': str})      # keep leading zeros of img_id
+    df = pd.read_csv(path, dtype={'img_id': str})
     missing = [c for c in required_cols if c not in df.columns]
     if missing:
         raise ValueError(f"{path} is missing required columns: {missing}")
     return df
 
-SUB_CODE = {'4:4:4': 0, '4:2:2': 1, '4:2:0': 2}    # PIL's `subsampling=` argument
+SUB_CODE = {'4:4:4': 0, '4:2:2': 1, '4:2:0': 2}
 
 def load_rgb(path):
-    """Open an image -> (RGB image, original file format)."""
     im = Image.open(path)
-    fmt = im.format                  # read it before convert(), afterwards it is None
+    fmt = im.format
     im.load()
     return im.convert('RGB'), fmt
 
 def jpeg_roundtrip(im, quality, subsampling):
-    """Compress to JPEG in memory and decode again."""
     buf = io.BytesIO()
     im.save(buf, 'JPEG', quality=int(quality), subsampling=int(subsampling))
     buf.seek(0)
     return Image.open(buf).convert('RGB')
 
 def load_jpeg_pool(audit_csv=AUDIT_RAW_CSV):
-    """List of (quality, subsampling) pairs measured on real photos in the audit."""
     a = pd.read_csv(audit_csv)
-    a = a[(a.role == 'real') & a.jpeg_quality_est.notna() & a.subsampling.isin(SUB_CODE)]   # real photos only
-    return list(zip(a.jpeg_quality_est.astype(int).tolist(), a.subsampling.map(SUB_CODE).tolist()))   # plain ints: cheap to send to workers
+    a = a[(a.role == 'real') & a.jpeg_quality_est.notna() & a.subsampling.isin(SUB_CODE)]
+    return list(zip(a.jpeg_quality_est.astype(int).tolist(), a.subsampling.map(SUB_CODE).tolist()))
 
 def draw_jpeg_params(img_id, pool):
-    """Same img_id -> same (quality, subsampling), on every run."""
     rng = np.random.default_rng(seed_from_string(img_id, SEED))
     return pool[rng.integers(len(pool))]
 
 def crop_box(w, h, size=MODEL_INPUT_SIZE, align=JPEG_ALIGN):
-    """Centre crop, offsets rounded down to a multiple of `align` (keeps the JPEG block grid in phase)."""
     left = ((w - size) // 2) // align * align
     top = ((h - size) // 2) // align * align
     return left, top, left + size, top + size

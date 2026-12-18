@@ -1,7 +1,3 @@
-"""Session 4: selection_v2.csv -> 128x128 PNGs + manifest_v2.csv.
-process_one() gets a path and an id only -- never the class or the generator.
-Usage: python -m src.preprocess.preprocess --limit 20      (dry run, writes to <out>/_dry)
-       python -m src.preprocess.preprocess --workers 2     (full run)"""
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
@@ -17,19 +13,19 @@ def process_one(src, dst, img_id, pool):
     im, fmt = load_rgb(src)
     w, h = im.size
     q = sub = None
-    if fmt not in ('JPEG', 'MPO'):                     # MPO = a JPEG container; PNG sources get the one JPEG pass the photos already had
+    if fmt not in ('JPEG', 'MPO'):
         q, sub = draw_jpeg_params(img_id, pool)
         im = jpeg_roundtrip(im, q, sub)
     box = crop_box(w, h)
     arr = np.array(im.crop(box))
-    Image.fromarray(arr).save(dst, 'PNG', compress_level=PNG_COMPRESS_LEVEL)   # fromarray: no metadata carried over
+    Image.fromarray(arr).save(dst, 'PNG', compress_level=PNG_COMPRESS_LEVEL)
     return dict(native_w=w, native_h=h, jpeg_q=q, jpeg_sub=sub, crop_left=box[0], crop_top=box[1],
                 out_sha256=file_sha256(dst))
 
 def _work(job):
     try:
         return process_one(*job) | dict(kept=True, error='')
-    except Exception as e:                             # one bad file must not kill the whole run
+    except Exception as e:
         return dict(kept=False, error=repr(e))
 
 def run_preprocess(sel, out_dir, pool, workers):

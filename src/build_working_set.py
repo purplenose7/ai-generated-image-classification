@@ -1,5 +1,3 @@
-"""Session 3: pick the images and assign splits -> manifests/selection_v2.csv
-Usage: python -m src.build_working_set [--overwrite]"""
 import argparse
 import numpy as np
 import pandas as pd
@@ -12,7 +10,6 @@ from src.config import (SEED, MODEL_INPUT_SIZE, VAL_RATIO, TEST_RATIO, ID_SPEC, 
 OUT_COLS = ['img_id', 'filepath', 'orig_basename', 'class_name', 'class_idx', 'generator', 'split', 'is_ood']
 
 def _is_ok(p):
-    """Readable, and big enough for the crop (reads the header only)."""
     try:
         with Image.open(p) as img:
             w, h = img.size
@@ -21,7 +18,6 @@ def _is_ok(p):
         return False
 
 def sample_eligible(items, n, rng):
-    """Walk a random order of `items` (no repeats) and keep the first n that pass _is_ok."""
     out = []
     for i in rng.permutation(len(items)):
         if len(out) >= n:
@@ -33,10 +29,9 @@ def sample_eligible(items, n, rng):
     return out
 
 def select_group(spec, seed, offset=0, exclude=frozenset()):
-    """One table for a list of (source, folder, class_name, generator, n). `exclude` = basenames not allowed."""
     rows = []
     for i, (source, folder, class_name, generator, n) in enumerate(spec):
-        rng = np.random.default_rng([seed, offset + i])        # own random stream per source
+        rng = np.random.default_rng([seed, offset + i])
         items = [p for p in list_source_images(source, folder) if p.name not in exclude]
         for path in sample_eligible(items, n, rng):
             rel = path.relative_to(SOURCE_ROOTS[source])
@@ -50,12 +45,11 @@ def select_group(spec, seed, offset=0, exclude=frozenset()):
 
 def build_selection(spec, ood_spec, seed):
     df = select_group(spec, seed)
-    ood = select_group(ood_spec, seed, offset=len(spec), exclude=set(df.orig_basename))   # OOD never reuses an ID image
+    ood = select_group(ood_spec, seed, offset=len(spec), exclude=set(df.orig_basename))
     df['is_ood'], ood['is_ood'] = False, True
     return pd.concat([df, ood], ignore_index=True)
 
 def assign_splits(df):
-    """Stratify on generator, so every split has the same mix of nature/biggan/sd14/adm. OOD rows get split='ood'."""
     id_df = df[~df.is_ood]
     train_val, test = train_test_split(id_df, test_size=TEST_RATIO, stratify=id_df.generator, random_state=SEED)
     train, val = train_test_split(train_val, test_size=VAL_RATIO / (1 - TEST_RATIO),
@@ -72,7 +66,7 @@ def check_selection(df):
 
 def finish_selection(df):
     df = assign_splits(df)
-    df['img_id'] = make_neutral_ids(len(df))           # random order -> the number says nothing about class
+    df['img_id'] = make_neutral_ids(len(df))
     check_selection(df)
     return df[OUT_COLS + [c for c in df.columns if c not in OUT_COLS]]
 

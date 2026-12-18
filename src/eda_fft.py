@@ -15,7 +15,7 @@ def compute_avg_spectrum(manifest_csv,class_name,n):
     sampled_df = df.sample(n=n,random_state=SEED)
     samples = []
     for _, row in sampled_df.iterrows():
-        img = Image.open(DATA_V2_DIR / row.out_rel_path).convert('L') #colour adds unnecessary complexity without much insight
+        img = Image.open(DATA_V2_DIR / row.out_rel_path).convert('L')
         fft_img = np.fft.fft2(np.array(img,dtype=np.float32))
         fft_shifted_img = np.fft.fftshift(fft_img)
         result = np.log1p(np.abs(fft_shifted_img))

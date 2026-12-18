@@ -15,10 +15,8 @@ AUDIT_DIR = RESULTS_DIR/'audit'
 AUDIT_N = 200
 AUDIT_SOURCES = ("gan", "sd", "adm", "glide")
 ROLES = ("fake", "real")
-ROLE_FOLDER = {"fake": "ai", "real": "nature"}     # the dataset's folder names
+ROLE_FOLDER = {"fake": "ai", "real": "nature"}
 
-# ---- IJG (libjpeg) quality <-> quantization table -------------------------
-# JPEG spec Annex K luminance table (the table libjpeg scales by quality).
 _STD_LUMA = np.array([
     16, 11, 10, 16, 24, 40, 51, 61,
     12, 12, 14, 19, 26, 58, 60, 55,
@@ -33,12 +31,10 @@ STD_LUMA_SUM = int(_STD_LUMA.sum())
 
 
 def _ijg_table(q: int, cap: int = 255) -> np.ndarray:
-    """Luminance table libjpeg produces at quality q (1..100)."""
     scale = 5000 // q if q < 50 else 200 - 2 * q
     return np.clip((_STD_LUMA * scale + 50) // 100, 1, cap)
 
 
-# exact table for every q, 8-bit (baseline) and 16-bit capped variants
 _TABLES = {cap: {q: _ijg_table(q, cap) for q in range(1, 101)} for cap in (255, 32767)}
 _SUMS = {cap: np.array([_TABLES[cap][q].sum() for q in range(1, 101)]) for cap in _TABLES}
 
@@ -62,7 +58,6 @@ AUDIT_COLUMNS = [
 
 
 def _first_table(qtable):
-    """Accept a list/array of 64 values, or Pillow's {id: table} dict (take id 0)."""
     if qtable is None:
         return None
     if isinstance(qtable, dict):
@@ -74,7 +69,6 @@ def _first_table(qtable):
 
 
 def _closest_quality(table: np.ndarray):
-    """(q, cap, exact_match) of the IJG table closest to `table` (by table sum)."""
     s = int(table.sum())
     best = None
     for cap in (255, 32767):
@@ -88,15 +82,6 @@ def _closest_quality(table: np.ndarray):
 
 
 def estimate_jpeg_quality(qtable):
-    """Estimate IJG quality (1..100) from a luminance quantization table.
-
-    Compare the table sum with the standard Annex-K luminance sum; that ratio is
-    the libjpeg scale factor (scale ~= 100 * sum/STD_LUMA_SUM), and the scale maps
-    back to quality (q = (200 - scale)/2 if scale <= 100 else 5000/scale).
-    Rounding and clamping to [1, 255] make the closed form slightly inexact, so
-    we invert exactly: precompute the table sum for q = 1..100 and return the q
-    whose sum is closest. Returns None for non-JPEGs (no table).
-    """
     table = _first_table(qtable)
     if table is None:
         return None
@@ -104,28 +89,26 @@ def estimate_jpeg_quality(qtable):
 
 
 def audit_one_image(path, source_key, role):
-    """Open one file WITHOUT converting and return a flat dict of its properties."""
     path = Path(path)
     row = {c: None for c in AUDIT_COLUMNS}
     row.update(source=source_key, role=role, basename=path.name, ext=path.suffix.lower())
     try:
         row["file_bytes"] = path.stat().st_size
         im = Image.open(path)
-    except Exception as e:  # unreadable / not an image
+    except Exception as e:
         row["error"] = f"{type(e).__name__}: {e}"
         return row
 
     try:
         fmt = im.format
         row.update(pil_format=fmt, mode=im.mode, width=im.size[0], height=im.size[1])
-        norm_fmt = "JPEG" if fmt == "MPO" else fmt  # MPO is a JPEG container
+        norm_fmt = "JPEG" if fmt == "MPO" else fmt
         w, h = im.size
         if row["file_bytes"] is not None and w * h > 0:
             row["bits_per_pixel"] = row["file_bytes"] * 8 / (w * h)
         expected = EXT_TO_FORMAT.get(row["ext"])
         row["ext_mismatch"] = None if expected is None else (expected != norm_fmt)
 
-        # JPEG header facts (available before decoding)
         if norm_fmt == "JPEG":
             qt = getattr(im, "quantization", None) or {}
             keys = sorted(qt)
@@ -147,14 +130,12 @@ def audit_one_image(path, source_key, role):
                 row["subsampling"] = "other"
             row["progressive"] = bool(im.info.get("progressive") or im.info.get("progression"))
 
-        # Final full decode: catches truncated / corrupt files.
         try:
             im.load()
         except Exception as e:
             row["error"] = f"{type(e).__name__}: {e}"
             return row
 
-        # Metadata is only complete after load (e.g. PNG text chunks, late EXIF).
         info = dict(im.info)
         try:
             row["has_exif"] = bool(len(im.getexif())) or bool(info.get("exif"))
@@ -179,7 +160,6 @@ def audit_one_image(path, source_key, role):
 
 
 def run_audit(n_per_group: int = AUDIT_N, seed: int = SEED) -> pd.DataFrame:
-    """Audit up to n_per_group random images from each of the 8 groups."""
     rows = []
     for source_key in AUDIT_SOURCES:
         for role in ROLES:
@@ -209,7 +189,6 @@ def run_audit(n_per_group: int = AUDIT_N, seed: int = SEED) -> pd.DataFrame:
 
 
 def _to_float_bool(v):
-    """bool / None / 'True' / 'False' -> 1.0 / 0.0 / NaN (robust to CSV round-trips)."""
     if isinstance(v, (bool, np.bool_)):
         return float(v)
     if isinstance(v, str):
@@ -224,7 +203,6 @@ def _to_float_bool(v):
 
 
 def summarize_audit(df: pd.DataFrame) -> pd.DataFrame:
-    """One row per group: counts, dimensions, categorical mix, compression."""
     df = df.copy()
     for c in ("has_alpha", "alpha_all_opaque", "has_exif", "has_icc",
               "ext_mismatch", "matches_ijg", "progressive"):
@@ -239,7 +217,7 @@ def summarize_audit(df: pd.DataFrame) -> pd.DataFrame:
 
     out = []
     for group, g in df.groupby("group", sort=False):
-        ok = g[g["width"].notna() & g["height"].notna()]  # rows that opened
+        ok = g[g["width"].notna() & g["height"].notna()]
         n_ok = max(len(ok), 1)
         w, h = ok["width"], ok["height"]
         min_side = np.minimum(w, h)
@@ -264,7 +242,7 @@ def summarize_audit(df: pd.DataFrame) -> pd.DataFrame:
         for m in all_modes:
             r[f"mode_{m}"] = float((ok["mode"] == m).sum() / n_ok)
         r["alpha_share"] = ok["has_alpha"].mean()
-        r["alpha_all_opaque_share"] = ok["alpha_all_opaque"].mean()  # among images with alpha
+        r["alpha_all_opaque_share"] = ok["alpha_all_opaque"].mean()
         r["exif_share"] = ok["has_exif"].mean()
         r["icc_share"] = ok["has_icc"].mean()
         r["ext_mismatch_share"] = ok["ext_mismatch"].mean()
@@ -288,7 +266,6 @@ def summarize_audit(df: pd.DataFrame) -> pd.DataFrame:
     return summary
 
 
-# colours: categorical slots 1-4 (blue, orange, aqua, yellow); role colours for the grid
 _SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600"]
 _ROLE_COLOR = {"real": "#257de0", "fake": "#f47230"}
 _INK, _MUTED, _GRID = "#191919", "#666666", "#e6e6e6"
@@ -306,13 +283,11 @@ def _style(ax):
 
 
 def plot_audit(df: pd.DataFrame, show: bool = False):
-    """Save (1) JPEG-quality histogram of the reals, (2) width-vs-height per group."""
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     df = df.copy()
     for c in ("width", "height", "jpeg_quality_est"):
         df[c] = pd.to_numeric(df[c], errors="coerce")
 
-    # 1) JPEG quality of reals
     fig, ax = plt.subplots(figsize=(7.5, 4.2), facecolor="white")
     _style(ax)
     reals = df[(df["role"] == "real") & df["jpeg_quality_est"].notna()]
@@ -338,7 +313,6 @@ def plot_audit(df: pd.DataFrame, show: bool = False):
         plt.show()
     plt.close(fig)
 
-    # 2) width vs height per group
     groups = [g for g in df["group"].dropna().unique()]
     ncols = 4
     nrows = max(1, int(np.ceil(len(groups) / ncols)))
@@ -350,8 +324,8 @@ def plot_audit(df: pd.DataFrame, show: bool = False):
         _style(ax)
         g = df[df["group"] == grp].dropna(subset=["width", "height"])
         role = g["role"].iloc[0] if len(g) else "fake"
-        ax.plot([0, hi], [0, hi], color="#bbbbbb", lw=0.8, zorder=1)           # y = x
-        for v in (128, 224):                                                    # candidate crops
+        ax.plot([0, hi], [0, hi], color="#bbbbbb", lw=0.8, zorder=1)
+        for v in (128, 224):
             ax.axvline(v, color="#999999", lw=0.8, ls="--", zorder=1)
             ax.axhline(v, color="#999999", lw=0.8, ls="--", zorder=1)
         ax.scatter(g["width"], g["height"], s=14, color=_ROLE_COLOR.get(role, _SERIES[0]),

@@ -1,4 +1,3 @@
-"""Session 6.  python train.py --mode feature_extraction --name fe_v2 --head-lr 1e-3"""
 import argparse, json
 import torch, torch.nn as nn
 from torch.optim.lr_scheduler import CosineAnnealingLR
@@ -41,7 +40,7 @@ def main():
     trainer = ForensicsTrainer(model, opt, sched, nn.CrossEntropyLoss(), device, CKPT_DIR / f'{a.name}.pt', run)
     _, best_ckpt = trainer.fit(loaders['train'], loaders['val'], a.epochs, a.patience)
 
-    trainer.load_checkpoint(best_ckpt)                 # test the BEST epoch, not the last one
+    trainer.load_checkpoint(best_ckpt)
     test, ood = trainer.evaluate(loaders['test']), trainer.evaluate(loaders['ood'])
     result = {'config': vars(a),
               'test': {k: test[k] for k in ['loss', 'accuracy', 'per class f1']} | {'confusion': test['confusion'].tolist()},

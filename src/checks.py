@@ -1,5 +1,3 @@
-"""Session 5: is a shortcut left? Tiny classifiers on things that are NOT generation artifacts.
-Chance is 1/3 (classes are balanced). Near chance = good; far above = find out why before training the CNN."""
 import numpy as np, pandas as pd
 from PIL import Image
 from sklearn.ensemble import HistGradientBoostingClassifier
