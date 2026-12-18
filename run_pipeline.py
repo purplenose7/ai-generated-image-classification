@@ -10,7 +10,7 @@ RUNS = {'fe_v2': ['--mode', 'feature_extraction', '--head-lr', '1e-3'],
 def run(step, *args):
     LOGS.mkdir(parents=True, exist_ok=True)
     cmd = [sys.executable, *args]
-    print(f'\n=== {step}: {" ".join(cmd[1:])}', flush=True)
+    print(f'\n{step}: {" ".join(cmd[1:])}', flush=True)
     with open(LOGS / f'{step}.txt', 'w') as log:
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         for line in p.stdout:
@@ -30,7 +30,7 @@ def preprocess():
               ' (a lower value can just mean a different Pillow/zlib version)')
 
 def main():
-    steps = ['audit', 'select', 'preprocess', 'checks', 'eda', 'train']
+    steps = ['audit', 'select', 'preprocess', 'checks', 'eda', 'train','viz']
     ap = argparse.ArgumentParser()
     ap.add_argument('--from', dest='start', choices=steps, default='audit')
     ap.add_argument('--force', action='store_true', help='redo steps even if their output exists')
@@ -52,6 +52,8 @@ def main():
         for name, args in RUNS.items():
             if a.force or not (METRICS_DIR / f'{name}_results.json').exists():
                 run(f'train_{name}', 'train.py', '--name', name, *args, *TRAIN)
+    if 'visualise' in todo:
+        run('viz','-m', 'src.viz')
     print('\nDone. Commit: manifests/, results/metrics/, results/logs/, results/figures/')
 
 if __name__ == '__main__':
