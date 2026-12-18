@@ -2,7 +2,7 @@
 import argparse, json
 import torch, torch.nn as nn
 from torch.optim.lr_scheduler import CosineAnnealingLR
-from src.config import MANIFEST_CSV, CKPT_DIR, BATCH_SIZE, SEED, set_global_seed
+from src.config import MANIFEST_CSV, CKPT_DIR, METRICS_DIR, BATCH_SIZE, SEED, set_global_seed
 from src.dataset import make_dataloader
 from src.model import build_resnet, make_optimizer, count_parameters
 from src.engine import ForensicsTrainer
@@ -48,7 +48,8 @@ def main():
               'test_by_generator': accuracy_by_generator(loaders['test'].dataset.df.generator, test['y_true'], test['y_pred']),
               'ood': ood_report(ood['y_true'], ood['y_pred'])}
     print(json.dumps(result, indent=2))
-    json.dump(result, open(CKPT_DIR / f'{a.name}_results.json', 'w'), indent=2)
+    METRICS_DIR.mkdir(parents=True, exist_ok=True)
+    json.dump(result, open(METRICS_DIR / f'{a.name}_results.json', 'w'), indent=2)
 
 if __name__ == '__main__':
     main()

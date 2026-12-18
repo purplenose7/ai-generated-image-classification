@@ -59,3 +59,11 @@ def show_samples(manifest_csv, n_per_class, out_path):
     plt.savefig(out_path, bbox_inches='tight')
     plt.show()
     print(f"Saved to {out_path}")
+
+
+if __name__ == '__main__':
+    from src.config import MANIFEST_CSV, FIGURE_DIR
+    FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    spectra = {c: compute_avg_spectrum(MANIFEST_CSV, c, 200) for c in CLASS_NAMES}
+    plot_class_spectra(spectra, FIGURE_DIR / 'fft_spectra.png')
+    show_samples(MANIFEST_CSV, 6, FIGURE_DIR / 'samples.png')

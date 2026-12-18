@@ -7,7 +7,8 @@ PROJECT_DIR = Path(__file__).resolve().parents[1]
 MANIFEST_DIR = PROJECT_DIR/'manifests'
 RESULTS_DIR = PROJECT_DIR/'results'
 FIGURE_DIR = RESULTS_DIR/'figures'
-CKPT_DIR = RESULTS_DIR/'checkpoints'
+CKPT_DIR = RESULTS_DIR/'checkpoints'      # gitignored (big .pt files)
+METRICS_DIR = RESULTS_DIR/'metrics'       # committed (small json/txt)
 
 def set_global_seed(seed):
     import torch
