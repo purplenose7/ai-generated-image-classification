@@ -1,0 +1,56 @@
+{
+  "config": {
+    "mode": "feature_extraction",
+    "name": "fe_v2",
+    "head_lr": 0.001,
+    "backbone_lr": null,
+    "dropout": 0.0,
+    "epochs": 15,
+    "patience": 4,
+    "jitter": false,
+    "scratch": false,
+    "no_wandb": true
+  },
+  "test": {
+    "loss": 0.6454316609435611,
+    "accuracy": 0.7133333333333334,
+    "per class f1": {
+      "real": 0.6653279785809906,
+      "gan": 0.8375080282594733,
+      "diffusion": 0.629399585921325
+    },
+    "confusion": [
+      [
+        497,
+        61,
+        192
+      ],
+      [
+        47,
+        652,
+        51
+      ],
+      [
+        200,
+        94,
+        456
+      ]
+    ]
+  },
+  "test_by_generator": {
+    "adm": 0.5013333333333333,
+    "biggan": 0.8693333333333333,
+    "nature": 0.6626666666666666,
+    "sd14": 0.7146666666666667
+  },
+  "ood": {
+    "accuracy": 0.6996666666666667,
+    "fake_predicted_as": {
+      "real": 0.068,
+      "gan": 0.18733333333333332,
+      "diffusion": 0.7446666666666667
+    },
+    "fooled_rate": 0.068,
+    "false_alarm_rate": 0.3453333333333333
+  }
+}

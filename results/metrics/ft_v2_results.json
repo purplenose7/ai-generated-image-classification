@@ -1,0 +1,56 @@
+{
+  "config": {
+    "mode": "finetune",
+    "name": "ft_v2",
+    "head_lr": 0.001,
+    "backbone_lr": 0.0001,
+    "dropout": 0.0,
+    "epochs": 15,
+    "patience": 4,
+    "jitter": false,
+    "scratch": false,
+    "no_wandb": true
+  },
+  "test": {
+    "loss": 0.3970907667858733,
+    "accuracy": 0.8453333333333334,
+    "per class f1": {
+      "real": 0.8044537230340988,
+      "gan": 0.9285254346426272,
+      "diffusion": 0.7986754966887417
+    },
+    "confusion": [
+      [
+        578,
+        36,
+        136
+      ],
+      [
+        8,
+        721,
+        21
+      ],
+      [
+        101,
+        46,
+        603
+      ]
+    ]
+  },
+  "test_by_generator": {
+    "adm": 0.736,
+    "biggan": 0.9613333333333334,
+    "nature": 0.7706666666666667,
+    "sd14": 0.872
+  },
+  "ood": {
+    "accuracy": 0.801,
+    "fake_predicted_as": {
+      "real": 0.06466666666666666,
+      "gan": 0.10533333333333333,
+      "diffusion": 0.83
+    },
+    "fooled_rate": 0.06466666666666666,
+    "false_alarm_rate": 0.228
+  }
+}
