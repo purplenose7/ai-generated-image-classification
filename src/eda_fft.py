@@ -2,7 +2,7 @@ import pandas as pd
 import numpy as np
 from PIL import Image
 import matplotlib.pyplot as plt
-from src.config import CLASS_NAMES, SEED, DATA_V2_DIR
+from src.config import CLASS_NAMES, SEED, IMAGES_DIR
 
 def compute_avg_spectrum(manifest_csv,class_name,n):
     df = pd.read_csv(manifest_csv)
@@ -15,7 +15,7 @@ def compute_avg_spectrum(manifest_csv,class_name,n):
     sampled_df = df.sample(n=n,random_state=SEED)
     samples = []
     for _, row in sampled_df.iterrows():
-        img = Image.open(DATA_V2_DIR / row.out_rel_path).convert('L')
+        img = Image.open(IMAGES_DIR / row.out_rel_path).convert('L')
         fft_img = np.fft.fft2(np.array(img,dtype=np.float32))
         fft_shifted_img = np.fft.fftshift(fft_img)
         result = np.log1p(np.abs(fft_shifted_img))
@@ -49,7 +49,7 @@ def show_samples(manifest_csv, n_per_class, out_path):
     for row_idx, class_name in enumerate(CLASS_NAMES):
         class_df = df[df['class_name'] == class_name].sample(n=n_per_class, random_state=SEED)
         for col_idx, (_, data_row) in enumerate(class_df.iterrows()):
-            img = Image.open(DATA_V2_DIR / data_row['out_rel_path']).convert('RGB')
+            img = Image.open(IMAGES_DIR / data_row['out_rel_path']).convert('RGB')
             axes[row_idx][col_idx].imshow(img)
             axes[row_idx][col_idx].axis('off')
             if col_idx == 0:

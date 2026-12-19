@@ -1,7 +1,7 @@
 import argparse, json
 import torch, torch.nn as nn
 from torch.optim.lr_scheduler import CosineAnnealingLR
-from src.config import MANIFEST_CSV, CKPT_DIR, METRICS_DIR, BATCH_SIZE, SEED, set_global_seed
+from src.config import MANIFEST_CSV, CKPT_DIR, METRICS_DIR, BATCH_SIZE, SEED, IMAGES_DIR, set_global_seed
 from src.dataset import make_dataloader
 from src.model import build_resnet, make_optimizer, count_parameters
 from src.engine import ForensicsTrainer
@@ -24,6 +24,7 @@ def parse():
 def main():
     a = parse()
     set_global_seed(SEED)
+    print('reading images from:', IMAGES_DIR)
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     loaders = {s: make_dataloader(MANIFEST_CSV, s, BATCH_SIZE, a.jitter) for s in ['train', 'val', 'test', 'ood']}
 

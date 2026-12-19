@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 SEED = 77
@@ -28,10 +29,14 @@ SOURCE_ROOTS = {'gan':Path("/kaggle/input/datasets/vtphatt2/genimage-biggan/BigG
                 'glide':Path("/kaggle/input/datasets/vtphatt2/genimage-glide/glide/imagenet_glide"),
                 'adm':Path("/kaggle/input/datasets/vtphatt2/genimage-adm/GenImage/ADM/imagenet_ai_0508_adm")}
 COUNTS = {'real':5000, 'gan':5000, 'sd':2500, 'adm':2500, 'ood_fake':1500, 'ood_real':1500}
+
+IMAGENET_MEAN, IMAGENET_STD = (0.485,0.456,0.406), (0.229,0.224,0.225)
+
 VAL_RATIO=0.15
 TEST_RATIO=0.15
 ON_KAGGLE = Path('/kaggle').exists()
 DATA_V2_DIR = Path('/kaggle/working/data_v2') if ON_KAGGLE else PROJECT_DIR/'data'/'v2'
+IMAGES_DIR = Path('/kaggle/input/datasets/navyalakhotia/ai-forensics-data-v2') if ON_KAGGLE else DATA_V2_DIR
 IMAGE_EXTS = (".jpg", ".jpeg", ".png")
 
 JPEG_ALIGN = 16

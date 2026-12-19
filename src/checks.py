@@ -1,14 +1,14 @@
 import numpy as np, pandas as pd
 from PIL import Image
 from sklearn.ensemble import HistGradientBoostingClassifier
-from src.config import MANIFEST_CSV, DATA_V2_DIR, SEED
+from src.config import MANIFEST_CSV, IMAGES_DIR, SEED
 
 def colour_stats(path):
     a = np.asarray(Image.open(path).convert('RGB'), dtype=np.float32)
     return np.r_[a.mean((0, 1)), a.std((0, 1))]
 
 def add_features(df):
-    paths = [DATA_V2_DIR / p for p in df.out_rel_path]
+    paths = [IMAGES_DIR / p for p in df.out_rel_path]
     df = df.copy()
     df['file_size'] = [p.stat().st_size for p in paths]
     df[['mean_r', 'mean_g', 'mean_b', 'std_r', 'std_g', 'std_b']] = [colour_stats(p) for p in paths]

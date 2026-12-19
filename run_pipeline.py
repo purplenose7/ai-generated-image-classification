@@ -52,7 +52,7 @@ def main():
         for name, args in RUNS.items():
             if a.force or not (METRICS_DIR / f'{name}_results.json').exists():
                 run(f'train_{name}', 'train.py', '--name', name, *args, *TRAIN)
-    if 'visualise' in todo:
+    if 'viz' in todo:
         run('viz','-m', 'src.viz')
     print('\nDone. Commit: manifests/, results/metrics/, results/logs/, results/figures/')
 

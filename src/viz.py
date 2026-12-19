@@ -33,7 +33,7 @@ def results_table(names):
                      'ood_false_alarm': r['ood']['false_alarm_rate']})
     return pd.DataFrame(rows).set_index('model').round(3)
 
-def visualise():
+if __name__=='__main__':
     names = ['fe_v2', 'ft_v2']
     for n in names:
         cm = json.load(open(METRICS_DIR / f'{n}_results.json'))['test']['confusion']
