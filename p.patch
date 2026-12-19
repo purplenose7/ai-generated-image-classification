@@ -1,0 +1,162 @@
+diff --git a/run_pipeline.py b/run_pipeline.py
+index 2f3b033..8256a02 100644
+--- a/run_pipeline.py
++++ b/run_pipeline.py
+@@ -52,7 +52,7 @@ def main():
+         for name, args in RUNS.items():
+             if a.force or not (METRICS_DIR / f'{name}_results.json').exists():
+                 run(f'train_{name}', 'train.py', '--name', name, *args, *TRAIN)
+-    if 'visualise' in todo:
++    if 'viz' in todo:
+         run('viz','-m', 'src.viz')
+     print('\nDone. Commit: manifests/, results/metrics/, results/logs/, results/figures/')
+ 
+diff --git a/src/checks.py b/src/checks.py
+index 0b45b8f..c7d5e01 100644
+--- a/src/checks.py
++++ b/src/checks.py
+@@ -1,14 +1,14 @@
+ import numpy as np, pandas as pd
+ from PIL import Image
+ from sklearn.ensemble import HistGradientBoostingClassifier
+-from src.config import MANIFEST_CSV, DATA_V2_DIR, SEED
++from src.config import MANIFEST_CSV, IMAGES_DIR, SEED
+ 
+ def colour_stats(path):
+     a = np.asarray(Image.open(path).convert('RGB'), dtype=np.float32)
+     return np.r_[a.mean((0, 1)), a.std((0, 1))]
+ 
+ def add_features(df):
+-    paths = [DATA_V2_DIR / p for p in df.out_rel_path]
++    paths = [IMAGES_DIR / p for p in df.out_rel_path]
+     df = df.copy()
+     df['file_size'] = [p.stat().st_size for p in paths]
+     df[['mean_r', 'mean_g', 'mean_b', 'std_r', 'std_g', 'std_b']] = [colour_stats(p) for p in paths]
+diff --git a/src/config.py b/src/config.py
+index c590626..aa31ac0 100644
+--- a/src/config.py
++++ b/src/config.py
+@@ -1,3 +1,4 @@
++import os
+ from pathlib import Path
+ 
+ SEED = 77
+@@ -32,6 +33,22 @@ VAL_RATIO=0.15
+ TEST_RATIO=0.15
+ ON_KAGGLE = Path('/kaggle').exists()
+ DATA_V2_DIR = Path('/kaggle/working/data_v2') if ON_KAGGLE else PROJECT_DIR/'data'/'v2'
++KAGGLE_V2_DATASET = Path('/kaggle/input/datasets/navyalakhotia/ai-forensics-data-v2')
++
++def _has_splits(d):
++    return all((d / s).is_dir() for s in ('train', 'val', 'test', 'ood'))
++
++def find_images_dir():
++    """Where the train/val/test/ood PNGs are READ from. Order: $V2_DATA_DIR, your Kaggle dataset, local data/v2."""
++    if os.environ.get('V2_DATA_DIR'):
++        return Path(os.environ['V2_DATA_DIR'])
++    base = KAGGLE_V2_DATASET
++    for d in [base, *base.glob('*'), *base.glob('*/*')]:
++        if d.is_dir() and _has_splits(d):
++            return d
++    return DATA_V2_DIR
++
++IMAGES_DIR = find_images_dir()          # training, checks and EDA read here; preprocess still WRITES to DATA_V2_DIR
+ IMAGE_EXTS = (".jpg", ".jpeg", ".png")
+ 
+ JPEG_ALIGN = 16
+diff --git a/src/dataset.py b/src/dataset.py
+index 696d1e2..62789a2 100644
+--- a/src/dataset.py
++++ b/src/dataset.py
+@@ -3,15 +3,15 @@ from torch.utils.data import Dataset, DataLoader
+ from torchvision import transforms
+ from PIL import Image
+ import pandas as pd
+-from src.config import DATA_V2_DIR
++from src.config import IMAGES_DIR
+ 
+ IMAGENET_MEAN = [0.485, 0.456, 0.406]
+ IMAGENET_STD  = [0.229, 0.224, 0.225]
+ 
+-def build_transforms(train, jitter=False):
++def build_transforms(train, jitter=False, mean=IMAGENET_MEAN, std=IMAGENET_STD):
+     base = [
+         transforms.ToTensor(),
+-        transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD)
++        transforms.Normalize(mean=mean, std=std)
+     ]
+     if train:
+         augmentations = [transforms.RandomHorizontalFlip()]
+@@ -22,7 +22,7 @@ def build_transforms(train, jitter=False):
+ 
+ 
+ class ForensicsDataset(Dataset):
+-    def __init__(self, manifest_csv, split, transform, root=DATA_V2_DIR):
++    def __init__(self, manifest_csv, split, transform, root=IMAGES_DIR):
+         df = pd.read_csv(manifest_csv)
+         self.df = df[(df.split == split) & df.kept].reset_index(drop=True)
+         self.root, self.transform = Path(root), transform
+@@ -37,8 +37,9 @@ class ForensicsDataset(Dataset):
+         return tensor, int(row['class_idx'])
+ 
+ 
+-def make_dataloader(manifest_csv, split, batch_size, jitter=False, num_workers=2):
++def make_dataloader(manifest_csv, split, batch_size, jitter=False, num_workers=2,
++                    mean=IMAGENET_MEAN, std=IMAGENET_STD):
+     train = split == 'train'
+-    dataset = ForensicsDataset(manifest_csv, split, build_transforms(train, jitter))
++    dataset = ForensicsDataset(manifest_csv, split, build_transforms(train, jitter, mean, std))
+     return DataLoader(dataset, batch_size=batch_size, shuffle=train, num_workers=num_workers, 
+                       pin_memory=True)
+diff --git a/src/eda_fft.py b/src/eda_fft.py
+index 0a6c9d6..22b7beb 100644
+--- a/src/eda_fft.py
++++ b/src/eda_fft.py
+@@ -2,7 +2,7 @@ import pandas as pd
+ import numpy as np
+ from PIL import Image
+ import matplotlib.pyplot as plt
+-from src.config import CLASS_NAMES, SEED, DATA_V2_DIR
++from src.config import CLASS_NAMES, SEED, IMAGES_DIR
+ 
+ def compute_avg_spectrum(manifest_csv,class_name,n):
+     df = pd.read_csv(manifest_csv)
+@@ -15,7 +15,7 @@ def compute_avg_spectrum(manifest_csv,class_name,n):
+     sampled_df = df.sample(n=n,random_state=SEED)
+     samples = []
+     for _, row in sampled_df.iterrows():
+-        img = Image.open(DATA_V2_DIR / row.out_rel_path).convert('L')
++        img = Image.open(IMAGES_DIR / row.out_rel_path).convert('L')
+         fft_img = np.fft.fft2(np.array(img,dtype=np.float32))
+         fft_shifted_img = np.fft.fftshift(fft_img)
+         result = np.log1p(np.abs(fft_shifted_img))
+@@ -49,7 +49,7 @@ def show_samples(manifest_csv, n_per_class, out_path):
+     for row_idx, class_name in enumerate(CLASS_NAMES):
+         class_df = df[df['class_name'] == class_name].sample(n=n_per_class, random_state=SEED)
+         for col_idx, (_, data_row) in enumerate(class_df.iterrows()):
+-            img = Image.open(DATA_V2_DIR / data_row['out_rel_path']).convert('RGB')
++            img = Image.open(IMAGES_DIR / data_row['out_rel_path']).convert('RGB')
+             axes[row_idx][col_idx].imshow(img)
+             axes[row_idx][col_idx].axis('off')
+             if col_idx == 0:
+diff --git a/train.py b/train.py
+index 71dfec4..d3edfe2 100644
+--- a/train.py
++++ b/train.py
+@@ -1,7 +1,7 @@
+ import argparse, json
+ import torch, torch.nn as nn
+ from torch.optim.lr_scheduler import CosineAnnealingLR
+-from src.config import MANIFEST_CSV, CKPT_DIR, METRICS_DIR, BATCH_SIZE, SEED, set_global_seed
++from src.config import MANIFEST_CSV, CKPT_DIR, METRICS_DIR, BATCH_SIZE, SEED, IMAGES_DIR, set_global_seed
+ from src.dataset import make_dataloader
+ from src.model import build_resnet, make_optimizer, count_parameters
+ from src.engine import ForensicsTrainer
+@@ -24,6 +24,7 @@ def parse():
+ def main():
+     a = parse()
+     set_global_seed(SEED)
++    print('reading images from:', IMAGES_DIR)
+     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+     loaders = {s: make_dataloader(MANIFEST_CSV, s, BATCH_SIZE, a.jitter) for s in ['train', 'val', 'test', 'ood']}
+ 

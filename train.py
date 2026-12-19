@@ -16,6 +16,7 @@ def parse():
     ap.add_argument('--dropout', type=float, default=0.0)
     ap.add_argument('--epochs', type=int, default=15)
     ap.add_argument('--patience', type=int, default=4)
+    ap.add_argument('--weight-decay', type=float, default=1e-4)
     ap.add_argument('--jitter', action='store_true')
     ap.add_argument('--scratch', action='store_true', help='random weights (smoke test only)')
     ap.add_argument('--no-wandb', action='store_true')
@@ -30,7 +31,7 @@ def main():
 
     model = build_resnet(a.mode, device, a.dropout, pretrained=not a.scratch)
     print('trainable / total parameters:', count_parameters(model))
-    opt = make_optimizer(model, a.head_lr, a.backbone_lr)
+    opt = make_optimizer(model, a.head_lr, a.backbone_lr, a.weight_decay)
     sched = CosineAnnealingLR(opt, T_max=a.epochs)
     run = None
     if not a.no_wandb:
